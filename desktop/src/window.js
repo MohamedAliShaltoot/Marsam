@@ -56,7 +56,7 @@ export function createMainWindow() {
   const state = loadWindowState();
   const iconPath = path.join(__dirname, '../build/icon.ico');
 
-  const initialBg = nativeTheme.shouldUseDarkColors ? '#0f0e13' : '#f8f7f4';
+  const initialBg = nativeTheme.shouldUseDarkColors ? '#13151a' : '#e5eaf1';
 
   const win = new BrowserWindow({
     title: 'Marsam — Tactile Project Management',
