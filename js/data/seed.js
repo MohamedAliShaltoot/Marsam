@@ -43,6 +43,7 @@ export async function seedInitialDataIfNeeded() {
       ],
       priority: 'medium',
       cover: '#6d4aff',
+      done: false,
       createdAt: now,
       updatedAt: now,
       archived: false
@@ -59,6 +60,7 @@ export async function seedInitialDataIfNeeded() {
       checklist: [],
       priority: 'high',
       cover: null,
+      done: false,
       createdAt: now,
       updatedAt: now,
       archived: false
@@ -78,6 +80,7 @@ export async function seedInitialDataIfNeeded() {
       ],
       priority: 'urgent',
       cover: null,
+      done: false,
       createdAt: now,
       updatedAt: now,
       archived: false
@@ -96,6 +99,7 @@ export async function seedInitialDataIfNeeded() {
       ],
       priority: 'low',
       cover: null,
+      done: true,
       createdAt: now,
       updatedAt: now,
       archived: false

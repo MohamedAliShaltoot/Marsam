@@ -34,3 +34,9 @@ test('matchesFilters: filters by labelIds', () => {
   assert.strictEqual(matchesFilters(mockCard, { labelIds: ['l1'] }), true);
   assert.strictEqual(matchesFilters(mockCard, { labelIds: ['l99'] }), false);
 });
+
+test('matchesFilters: filters by done state', () => {
+  assert.strictEqual(matchesFilters({ ...mockCard, done: true }, { done: true }), true);
+  assert.strictEqual(matchesFilters({ ...mockCard, done: false }, { done: true }), false);
+  assert.strictEqual(matchesFilters({ ...mockCard, done: false }, { done: false }), true);
+});

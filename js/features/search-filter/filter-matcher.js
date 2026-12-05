@@ -42,6 +42,10 @@ export function matchesFilters(card, filters) {
     if (card.priority !== filters.priority) return false;
   }
 
+  if (filters.done !== undefined && filters.done !== null) {
+    if (Boolean(card.done) !== Boolean(filters.done)) return false;
+  }
+
   return true;
 }
 

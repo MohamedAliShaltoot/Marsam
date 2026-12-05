@@ -26,6 +26,7 @@ export class RadialMenuController {
 
   handlePointerDown(e) {
     if (e.button !== 0) return;
+    if (e.target.closest('button, input, textarea, a, select, [contenteditable="true"]')) return;
     const cardEl = e.target.closest('.board-card');
     if (!cardEl) return;
 

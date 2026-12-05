@@ -36,6 +36,7 @@ export function createSearchFilterBar(onFilterChange) {
     { label: '⏳ Due Soon', key: 'due', val: 'soon' },
     { label: '🔥 Urgent', key: 'priority', val: 'urgent' },
     { label: '⚡ High Priority', key: 'priority', val: 'high' },
+    { label: '☑️ Marked Done', key: 'done', val: true },
     { label: '✅ Complete', key: 'checklist', val: 'complete' }
   ];
 
@@ -61,7 +62,7 @@ export function createSearchFilterBar(onFilterChange) {
     onClick: () => {
       searchInput.value = '';
       chipsRow.querySelectorAll('.filter-chip').forEach((c) => c.classList.remove('is-active'));
-      store.setFilters({ search: '', due: null, priority: null, checklist: null, labelIds: [] });
+      store.setFilters({ search: '', due: null, priority: null, checklist: null, done: null, labelIds: [] });
       clearBtn.style.display = 'none';
       onFilterChange();
     }
@@ -74,7 +75,7 @@ export function createSearchFilterBar(onFilterChange) {
 
   function updateMatchCount(matchedCount, totalCount) {
     const filters = store.getState().filters;
-    const hasFilter = filters.search || filters.due || filters.priority || filters.checklist || filters.labelIds?.length;
+    const hasFilter = filters.search || filters.due || filters.priority || filters.checklist || filters.done !== null && filters.done !== undefined || filters.labelIds?.length;
     clearBtn.style.display = hasFilter ? 'inline-flex' : 'none';
 
     if (hasFilter) {

@@ -13,6 +13,7 @@ import { openDropdown } from '../../ui/dropdown.js';
 import { exportProjectAsBlob, importProjectData } from '../../data/export-import.js';
 import { formatRelativeTime } from '../../utils/date.js';
 import { createSoundToggleBtn, openSoundSettingsModal } from '../sound/ui.js';
+import { openThemeModal } from '../theme/theme-modal.js';
 
 export function createHomeView() {
   const container = el('div', { class: 'home-view' });
@@ -49,7 +50,14 @@ export function createHomeView() {
       openSoundSettingsModal();
     });
 
-    const heroActions = el('div', { class: 'row-gap-sm' }, [importInput, importBtn, createBtn, soundBtn]);
+    const themeBtn = el('button', {
+      class: 'btn-icon',
+      title: 'Background & Theme',
+      'aria-label': 'Choose background and theme',
+      onClick: () => openThemeModal()
+    }, [createIcon('palette')]);
+
+    const heroActions = el('div', { class: 'row-gap-sm' }, [importInput, importBtn, createBtn, themeBtn, soundBtn]);
     const hero = el('div', { class: 'home-hero' }, [heroTitle, heroActions]);
     container.appendChild(hero);
 
@@ -81,11 +89,12 @@ export function createHomeView() {
 
   async function renderProjectCard(project) {
     const lists = await listRepo.getByProject(project.id);
-    const cards = await cardRepo.getByProject(project.id);
+    const cards = (await cardRepo.getByProject(project.id)).filter((c) => !c.archived);
     const totalCards = cards.length;
     const doneCards = cards.filter((c) => {
+      if (typeof c.done === 'boolean') return c.done;
       const list = lists.find((l) => l.id === c.listId);
-      return list && list.title.toLowerCase().includes('done');
+      return Boolean(list && list.title.toLowerCase().includes('done'));
     }).length;
     const progressPct = totalCards > 0 ? Math.round((doneCards / totalCards) * 100) : 0;
 
@@ -113,29 +122,26 @@ export function createHomeView() {
       }
     }, project.description || 'No description');
 
+    const progressBar = el('div', { class: 'home-project-progress' }, [
+      el('div', {
+        class: `home-project-progress__fill ${progressPct === 100 && totalCards > 0 ? 'is-complete' : ''}`,
+        style: { width: `${progressPct}%` }
+      })
+    ]);
+
     const meta = el('div', {
       class: 'row-gap-sm',
-      style: {
-        'justify-content': 'space-between',
-        'font-size': 'var(--font-size-xs)',
-        color: 'var(--text-muted)'
-      }
+      style: { 'justify-content': 'space-between', 'font-size': 'var(--font-size-xs)', color: 'var(--text-muted)' }
     }, [
-      el('span', {}, `${totalCards} cards (${progressPct}% done)`),
+      el('span', {}, `${doneCards}/${totalCards} done (${progressPct}%)`),
       el('span', {}, formatRelativeTime(project.updatedAt))
     ]);
 
-    const cardEl = el('div', {
+    return el('div', {
       class: 'fabric-sunken-card home-project-card',
-      style: {
-        padding: 'var(--space-4)',
-        cursor: 'pointer',
-        'border-top': `4px solid ${project.background || 'var(--accent)'}`
-      },
+      style: { padding: 'var(--space-4)', cursor: 'pointer', 'border-top': `4px solid ${project.background || 'var(--accent)'}` },
       onClick: () => router.navigate(`/p/${project.id}`)
-    }, [header, desc, meta]);
-
-    return cardEl;
+    }, [header, desc, progressBar, meta]);
   }
 
   function openProjectMenu(anchorEl, project) {

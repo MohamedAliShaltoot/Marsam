@@ -12,7 +12,7 @@ class Store {
       lists: [],
       cards: [],
       drawings: [],
-      filters: { search: '', labelIds: [], due: null, checklist: null, priority: null }
+      filters: { search: '', labelIds: [], due: null, checklist: null, priority: null, done: null }
     };
     this.subscribers = new Set();
   }
@@ -40,7 +40,7 @@ class Store {
     this.state.project = project;
     this.state.lists = lists;
     this.state.cards = cards;
-    this.state.filters = { search: '', labelIds: [], due: null, checklist: null, priority: null };
+    this.state.filters = { search: '', labelIds: [], due: null, checklist: null, priority: null, done: null };
     this.notify('project:loaded', project);
   }
 
@@ -78,14 +78,17 @@ class Store {
     sync.broadcast('card:changed', { projectId: card.projectId });
   }
 
-  async moveCard(cardId, targetListId, targetOrder, isUndoable = true) {
+  async moveCard(cardId, targetListId, targetOrder, isUndoable = true, targetTagId = undefined) {
     const card = this.state.cards.find((c) => c.id === cardId);
     if (!card) return;
     const prevListId = card.listId;
     const prevOrder = card.order;
+    const prevTagId = card.listTagId || null;
+    const nextTagId = targetTagId !== undefined ? (targetTagId || null) : (targetListId !== prevListId ? null : prevTagId);
 
     card.listId = targetListId;
     card.order = targetOrder;
+    card.listTagId = nextTagId;
     await cardRepo.save(card);
 
     if (isUndoable) {
@@ -94,12 +97,14 @@ class Store {
         execute: async () => {
           card.listId = targetListId;
           card.order = targetOrder;
+          card.listTagId = nextTagId;
           await cardRepo.save(card);
           this.notify('card:moved', card);
         },
         undo: async () => {
           card.listId = prevListId;
           card.order = prevOrder;
+          card.listTagId = prevTagId;
           await cardRepo.save(card);
           this.notify('card:moved', card);
         }

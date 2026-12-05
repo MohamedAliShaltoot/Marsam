@@ -2,6 +2,7 @@ import { el, empty, createHighlightedText } from '../../core/dom.js';
 import { createIcon } from '../../ui/icon.js';
 import { getDueStatus, formatDueDate } from '../../utils/date.js';
 import { store } from '../../core/store.js';
+import { eventBus } from '../../core/event-bus.js';
 
 export function createCardComponent(card, onCardClick) {
   let currentCard = card;
@@ -25,6 +26,9 @@ export function createCardComponent(card, onCardClick) {
 
   function render(c) {
     currentCard = c;
+    const isDone = Boolean(c.done);
+    cardEl.classList.toggle('board-card--done', isDone);
+    cardEl.setAttribute('aria-label', `Card: ${c.title}${isDone ? ' (Done)' : ''}`);
     empty(cardEl);
 
     if (c.cover) {
@@ -45,13 +49,39 @@ export function createCardComponent(card, onCardClick) {
       cardEl.appendChild(labelsContainer);
     }
 
+    const doneBtn = el('button', {
+      type: 'button',
+      class: `card-done-btn ${isDone ? 'is-done' : ''}`,
+      title: isDone ? 'Mark as not done' : 'Mark as done',
+      'aria-label': isDone ? 'Mark as not done' : 'Mark as done',
+      'aria-pressed': String(isDone),
+      onClick: (e) => {
+        e.stopPropagation();
+        const nextDone = !currentCard.done;
+        store.updateCard(currentCard.id, { done: nextDone });
+        if (nextDone) {
+          eventBus.emit('checklist:completed', { total: 1 });
+        } else {
+          eventBus.emit('ui:toggle', { state: false });
+        }
+      }
+    }, [createIcon('check')]);
+
     const searchQuery = store.getState().filters?.search || '';
     const titleEl = el('div', { class: 'board-card__title' }, [
       createHighlightedText(c.title, searchQuery)
     ]);
-    cardEl.appendChild(titleEl);
+    const headerRow = el('div', { class: 'board-card__header' }, [doneBtn, titleEl]);
+    cardEl.appendChild(headerRow);
 
     const badges = [];
+
+    if (isDone) {
+      badges.push(el('span', { class: 'card-badge card-badge--done', title: 'Marked as done' }, [
+        createIcon('check'),
+        'Done'
+      ]));
+    }
 
     if (c.description && c.description.trim()) {
       badges.push(el('span', { class: 'card-badge', title: 'Has description' }, [createIcon('edit')]));

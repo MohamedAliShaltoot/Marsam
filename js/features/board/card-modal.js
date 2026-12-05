@@ -21,6 +21,21 @@ export function openCardModal(cardId) {
     store.updateCard(cardId, { [key]: value });
   }
 
+  const doneToggleBtn = el('button', {
+    type: 'button',
+    class: `btn btn--sm ${current.done ? 'btn--primary' : 'btn--outline'}`,
+    style: current.done ? { 'background-color': 'var(--color-success)', 'border-color': 'var(--color-success)' } : {},
+    onClick: () => {
+      const nextDone = !current.done;
+      saveField('done', nextDone);
+      doneToggleBtn.className = `btn btn--sm ${nextDone ? 'btn--primary' : 'btn--outline'}`;
+      doneToggleBtn.style.backgroundColor = nextDone ? 'var(--color-success)' : '';
+      doneToggleBtn.style.borderColor = nextDone ? 'var(--color-success)' : '';
+      doneToggleBtn.replaceChildren(createIcon('check'), nextDone ? 'Completed' : 'Mark as Done');
+      eventBus.emit(nextDone ? 'checklist:completed' : 'ui:toggle', nextDone ? { total: 1 } : { state: false });
+    }
+  }, [createIcon('check'), current.done ? 'Completed' : 'Mark as Done']);
+
   const titleInput = el('input', {
     class: 'form-input',
     value: current.title,
@@ -142,28 +157,42 @@ export function openCardModal(cardId) {
 
   const coverRow = el('div', { class: 'row-gap-sm', style: { 'flex-wrap': 'wrap' } });
   for (const hex of CURATED_SWATCHES.slice(0, 8)) {
-    coverRow.appendChild(el('button', {
-      class: 'color-swatch',
-      style: { 'background-color': hex },
-      onClick: () => saveField('cover', hex)
-    }));
+    coverRow.appendChild(el('button', { class: 'color-swatch', style: { 'background-color': hex }, onClick: () => saveField('cover', hex) }));
   }
-  coverRow.appendChild(el('button', {
-    class: 'btn btn--ghost btn--sm',
-    onClick: () => saveField('cover', null)
-  }, 'Remove'));
+  coverRow.appendChild(el('button', { class: 'btn btn--ghost btn--sm', onClick: () => saveField('cover', null) }, 'Remove'));
 
-  const body = el('div', { class: 'stack-md' }, [
-    el('div', {}, [el('label', { class: 'form-label' }, 'Title'), titleInput]),
-    el('div', { class: 'row-gap-md' }, [
+  const currentList = store.getState().lists.find((l) => l.id === current.listId);
+  const listTags = currentList?.tags || [];
+  let listTagRow = null;
+  if (listTags.length > 0) {
+    const tagSelect = el('select', {
+      class: 'form-input',
+      style: { width: 'auto' },
+      onChange: (e) => saveField('listTagId', e.target.value || null)
+    }, [
+      el('option', { value: '' }, 'No List Tag'),
+      ...listTags.map((t) => el('option', { value: t.id }, t.name))
+    ]);
+    tagSelect.value = current.listTagId || '';
+    listTagRow = el('div', {}, [el('label', { class: 'form-label' }, 'List Tag'), tagSelect]);
+  }
+
+  const bodyChildren = [
+    el('div', { class: 'row-gap-sm', style: { 'justify-content': 'space-between', 'align-items': 'flex-end' } }, [
+      el('div', { style: { flex: '1' } }, [el('label', { class: 'form-label' }, 'Title'), titleInput]),
+      doneToggleBtn
+    ]),
+    el('div', { class: 'row-gap-md', style: { 'flex-wrap': 'wrap' } }, [
       el('div', {}, [el('label', { class: 'form-label' }, 'Priority'), prioritySelect]),
-      el('div', {}, [el('label', { class: 'form-label' }, 'Due Date'), el('div', { class: 'row-gap-sm' }, [dateInput, dueBadge])])
+      el('div', {}, [el('label', { class: 'form-label' }, 'Due Date'), el('div', { class: 'row-gap-sm' }, [dateInput, dueBadge])]),
+      ...(listTagRow ? [listTagRow] : [])
     ]),
     el('div', {}, [el('label', { class: 'form-label' }, 'Labels'), labelsEditor.wrapperEl]),
     el('div', {}, [el('label', { class: 'form-label' }, 'Cover Color'), coverRow]),
     el('div', {}, [el('label', { class: 'form-label' }, 'Description'), descTextarea]),
     el('div', {}, [el('label', { class: 'form-label' }, 'Checklist'), progressBar, checklistContainer, el('div', { style: { 'margin-block-start': 'var(--space-2)' } }, [newChecklistInput])])
-  ]);
+  ];
+  const body = el('div', { class: 'stack-md' }, bodyChildren);
 
   const duplicateBtn = el('button', {
     class: 'btn btn--outline btn--sm',

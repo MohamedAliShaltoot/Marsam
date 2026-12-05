@@ -8,6 +8,12 @@ import { CURATED_SWATCHES } from '../../ui/color-picker.js';
 export function getCardRadialActions(card) {
   return [
     {
+      id: 'done',
+      label: card.done ? 'Mark Undone' : 'Mark Done',
+      icon: 'check',
+      execute: () => store.updateCard(card.id, { done: !card.done })
+    },
+    {
       id: 'move',
       label: 'Move to...',
       icon: 'move',
