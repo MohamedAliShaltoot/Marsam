@@ -2,6 +2,7 @@ import { el, empty } from '../../core/dom.js';
 import { createIcon } from '../../ui/icon.js';
 import { createCardComponent } from './card-component.js';
 import { createCardComposer } from './card-composer.js';
+import { createTagComposer, createTagGroupElement } from './list-tags.js';
 import { store } from '../../core/store.js';
 import { generateBetween } from '../../data/fractional-index.js';
 import { generateId } from '../../core/id.js';
@@ -27,6 +28,8 @@ export function createListComponent(list, onCardClick) {
     style: { 'background-color': list.color || 'var(--accent)' }
   });
 
+  let tagComposer = null;
+
   const menuBtn = el('button', {
     class: 'btn-icon',
     'aria-label': 'List menu',
@@ -36,6 +39,7 @@ export function createListComponent(list, onCardClick) {
         anchorEl: e.currentTarget,
         items: [
           { label: 'Rename List', icon: 'edit', onClick: enableTitleEdit },
+          { label: 'Add Tag Section', icon: 'tag', onClick: () => tagComposer?.activate() },
           { label: 'Add Card', icon: 'plus', onClick: () => {
             const composerPrompt = listEl.querySelector('.board-list__composer button');
             if (composerPrompt) composerPrompt.click();
@@ -92,16 +96,18 @@ export function createListComponent(list, onCardClick) {
     dataset: { listHeaderId: list.id }
   }, [titleArea, menuBtn]);
 
-  const composer = createCardComposer(async (title) => {
-    const cardsInList = store.getState().cards.filter((c) => c.listId === currentList.id);
-    const lastCard = cardsInList[cardsInList.length - 1];
+  async function addCardToList(title, listTagId = null) {
+    const cardsInGroup = store.getState().cards.filter(
+      (c) => c.listId === currentList.id && (c.listTagId || null) === (listTagId || null)
+    );
+    const lastCard = cardsInGroup[cardsInGroup.length - 1];
     const newOrder = generateBetween(lastCard?.order || null, null);
-
     const now = Date.now();
     await store.addCard({
       id: generateId(),
       listId: currentList.id,
       projectId: currentList.projectId,
+      listTagId: listTagId || null,
       title,
       description: '',
       order: newOrder,
@@ -110,19 +116,37 @@ export function createListComponent(list, onCardClick) {
       checklist: [],
       priority: null,
       cover: null,
+      done: false,
       createdAt: now,
       updatedAt: now,
       archived: false
     });
+  }
+
+  const composer = createCardComposer((title) => addCardToList(title, null));
+  tagComposer = createTagComposer(async ({ name, color }) => {
+    const nextTags = [...(currentList.tags || []), { id: generateId(), name, color, collapsed: false }];
+    await store.updateList(currentList.id, { tags: nextTags });
   });
 
-  const footer = el('div', { class: 'board-list__footer' }, [composer]);
+  const footer = el('div', { class: 'board-list__footer' }, [composer, tagComposer.el]);
 
   listEl.appendChild(header);
   listEl.appendChild(cardsContainer);
   listEl.appendChild(footer);
 
   const cardComponents = new Map();
+
+  function getCardComponent(card) {
+    let comp = cardComponents.get(card.id);
+    if (!comp) {
+      comp = createCardComponent(card, onCardClick);
+      cardComponents.set(card.id, comp);
+    } else {
+      comp.update(card);
+    }
+    return comp;
+  }
 
   function render(updatedList, cards) {
     currentList = updatedList;
@@ -131,15 +155,45 @@ export function createListComponent(list, onCardClick) {
     countBadge.textContent = String(cards.length);
 
     empty(cardsContainer);
-    for (const card of cards) {
-      let comp = cardComponents.get(card.id);
-      if (!comp) {
-        comp = createCardComponent(card, onCardClick);
-        cardComponents.set(card.id, comp);
-      } else {
-        comp.update(card);
-      }
-      cardsContainer.appendChild(comp.el);
+    const tags = updatedList.tags || [];
+    const tagIds = new Set(tags.map((t) => t.id));
+    const ungroupedCards = cards.filter((c) => !c.listTagId || !tagIds.has(c.listTagId));
+
+    const ungroupedDropzone = el('div', {
+      class: `board-list__dropzone ${tags.length > 0 && ungroupedCards.length === 0 ? 'is-compact-empty' : ''}`.trim(),
+      dataset: { listId: updatedList.id, tagId: '' }
+    });
+    for (const card of ungroupedCards) {
+      ungroupedDropzone.appendChild(getCardComponent(card).el);
+    }
+    cardsContainer.appendChild(ungroupedDropzone);
+
+    for (const tag of tags) {
+      const tagCards = cards.filter((c) => c.listTagId === tag.id);
+      const groupEl = createTagGroupElement({
+        list: updatedList,
+        tag,
+        cards: tagCards,
+        getCardComponent,
+        onAddCardUnderTag: (title, tagId) => addCardToList(title, tagId),
+        onRenameTag: async (tagId, newName) => {
+          const nextTags = (currentList.tags || []).map((t) => (t.id === tagId ? { ...t, name: newName } : t));
+          await store.updateList(currentList.id, { tags: nextTags });
+        },
+        onToggleCollapse: async (tagId) => {
+          const nextTags = (currentList.tags || []).map((t) => (t.id === tagId ? { ...t, collapsed: !t.collapsed } : t));
+          await store.updateList(currentList.id, { tags: nextTags });
+        },
+        onDeleteTag: async (tagId) => {
+          const affected = store.getState().cards.filter((c) => c.listId === currentList.id && c.listTagId === tagId);
+          for (const c of affected) {
+            await store.updateCard(c.id, { listTagId: null }, false);
+          }
+          const nextTags = (currentList.tags || []).filter((t) => t.id !== tagId);
+          await store.updateList(currentList.id, { tags: nextTags });
+        }
+      });
+      cardsContainer.appendChild(groupEl);
     }
   }
 
@@ -152,4 +206,3 @@ export function createListComponent(list, onCardClick) {
     }
   };
 }
-

@@ -63,7 +63,9 @@ export function createBoardView(projectId) {
     radialMenu = new RadialMenuController(scrollContainer);
 
     unsubscribeStore = store.subscribe((state, action) => {
-      if (action.startsWith('list:')) {
+      if (action === 'list:updated') {
+        updateAllListCards();
+      } else if (action.startsWith('list:')) {
         renderLists(scrollContainer);
       } else if (action.startsWith('card:')) {
         updateAllListCards();

@@ -103,7 +103,7 @@ export class DndManager {
     const targetList = elemBelow?.closest('.board-list');
     if (!targetList) return;
 
-    const cardsContainer = targetList.querySelector('.board-list__cards');
+    const cardsContainer = elemBelow?.closest('.board-list__dropzone') || targetList.querySelector('.board-list__dropzone') || targetList.querySelector('.board-list__cards');
     if (!cardsContainer) return;
 
     const siblings = Array.from(cardsContainer.querySelectorAll('.board-card:not([data-is-dragging="true"])'));
@@ -186,7 +186,7 @@ export class DndManager {
 
     if (this.dragType === 'card') {
       const res = calculateCardDropOrder(movedEl, store.getState().cards);
-      if (res) await store.moveCard(res.cardId, res.targetListId, res.newOrder);
+      if (res) await store.moveCard(res.cardId, res.targetListId, res.newOrder, true, res.targetTagId);
     } else if (this.dragType === 'list') {
       const res = calculateListDropOrder(movedEl, this.boardScrollEl, store.getState().lists);
       if (res) await store.moveList(res.listId, res.newOrder);

@@ -2,9 +2,10 @@ import { generateBetween } from '../../data/fractional-index.js';
 
 export function calculateCardDropOrder(cardEl, allCards) {
   const cardId = cardEl.dataset.cardId;
-  const parentContainer = cardEl.closest('.board-list__cards');
+  const parentContainer = cardEl.closest('.board-list__dropzone') || cardEl.closest('.board-list__cards');
   if (!parentContainer) return null;
   const targetListId = parentContainer.dataset.listId;
+  const targetTagId = parentContainer.dataset.tagId || null;
 
   const cardsInList = Array.from(parentContainer.querySelectorAll('.board-card'));
   const index = cardsInList.indexOf(cardEl);
@@ -16,7 +17,7 @@ export function calculateCardDropOrder(cardEl, allCards) {
   const nextCard = nextCardEl ? allCards.find((c) => c.id === nextCardEl.dataset.cardId) : null;
 
   const newOrder = generateBetween(prevCard?.order || null, nextCard?.order || null);
-  return { cardId, targetListId, newOrder };
+  return { cardId, targetListId, targetTagId, newOrder };
 }
 
 export function calculateListDropOrder(listEl, boardScrollEl, allLists) {
