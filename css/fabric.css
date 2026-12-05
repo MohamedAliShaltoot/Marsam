@@ -7,16 +7,20 @@
 }
 
 .board-viewport {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
   perspective: 1400px;
   perspective-origin: center center;
   overflow: hidden;
-  height: calc(100vh - var(--header-height));
-  height: calc(100dvh - var(--header-height));
 }
 
 .board-parallax-plane {
   height: 100%;
   width: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   transform-style: preserve-3d;
   transform: rotateX(var(--tilt-x, 0deg)) rotateY(var(--tilt-y, 0deg));
   transition: transform 120ms ease-out;
@@ -25,7 +29,7 @@
 
 .fabric-sunken-list {
   position: relative;
-  background-color: var(--bg-surface-sunken);
+  background-color: var(--bg-list, var(--bg-surface-sunken));
   border-radius: var(--radius-lg);
   border: 1px solid var(--border-subtle);
   box-shadow:
@@ -49,7 +53,7 @@
 
 .fabric-sunken-card {
   position: relative;
-  background-color: var(--bg-surface);
+  background-color: var(--bg-card, var(--bg-surface));
   border-radius: var(--radius-md);
   border: 1px solid var(--border-subtle);
   box-shadow:

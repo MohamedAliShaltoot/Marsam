@@ -5,19 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
   <title>Marsam — Tactile Project Management</title>
   <meta name="description" content="Marsam (مرسم) — Offline-first, tactile project management with real 3D woven cloth depth, pointer gestures, and vector whiteboard.">
-  <meta name="theme-color" content="#e8e6e1">
+  <meta name="theme-color" content="#e5eaf1">
   <link rel="manifest" href="assets/manifest.webmanifest">
 
   <script>
     (function() {
       try {
         const savedTheme = localStorage.getItem('boardly_theme') || 'system';
+        const savedBgTheme = localStorage.getItem('boardly_bg_theme') || 'snow';
         const savedAccent = localStorage.getItem('boardly_accent') || 'violet';
         let effectiveTheme = savedTheme;
         if (savedTheme === 'system') {
           effectiveTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
         }
         document.documentElement.setAttribute('data-theme', effectiveTheme);
+        document.documentElement.setAttribute('data-bg-theme', savedBgTheme);
         document.documentElement.setAttribute('data-accent', savedAccent);
       } catch (e) {}
     })();
@@ -25,6 +27,7 @@
 
   <link rel="stylesheet" href="css/tokens.css">
   <link rel="stylesheet" href="css/themes.css">
+  <link rel="stylesheet" href="css/bg-themes.css">
   <link rel="stylesheet" href="css/base.css">
   <link rel="stylesheet" href="css/layout.css">
   <link rel="stylesheet" href="css/fabric.css">
@@ -43,7 +46,7 @@
   <div id="svg-sprite-container" style="display: none;" aria-hidden="true"></div>
   <div id="app"></div>
   <div id="modal-root"></div>
-  <div id="toast-root"></div>
+  <div id="toast-root" class="toast-container" aria-live="polite"></div>
   <div id="radial-root"></div>
 
   <script type="module" src="js/main.js"></script>

@@ -13,7 +13,8 @@ const DEFAULT_SETTINGS = {
   soundEnabled: true,
   soundVolume: 40,
   soundTheme: 'soft',
-  soundReduced: false
+  soundReduced: false,
+  bgTheme: 'snow'
 };
 
 export const settingsRepo = {

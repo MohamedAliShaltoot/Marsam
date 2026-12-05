@@ -1,5 +1,5 @@
 import { loadIconsSprite } from './ui/icon.js';
-import { initTheme } from './features/theme/theme-manager.js';
+import { initTheme, initBgTheme } from './features/theme/theme-manager.js';
 import { initAccent } from './features/theme/accent-manager.js';
 import { applyFabricTextures } from './features/theme/fabric-texture.js';
 import { router } from './core/router.js';
@@ -27,6 +27,7 @@ function mountView(view) {
 async function bootstrap() {
   await loadIconsSprite();
   await initTheme();
+  await initBgTheme();
   await initAccent();
   await initSoundSettings();
   initSoundBindings();

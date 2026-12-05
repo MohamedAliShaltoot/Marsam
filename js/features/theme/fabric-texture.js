@@ -1,4 +1,4 @@
-export function generateFabricTile(theme = 'light') {
+export function generateFabricTile(theme = 'light', baseColor = null) {
   const size = 128;
   const canvas = document.createElement('canvas');
   canvas.width = size;
@@ -7,7 +7,8 @@ export function generateFabricTile(theme = 'light') {
   if (!ctx) return '';
 
   const isDark = theme === 'dark';
-  ctx.fillStyle = isDark ? '#161719' : '#e8e6e1';
+  const resolvedBase = baseColor || getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas').trim();
+  ctx.fillStyle = resolvedBase || (isDark ? '#13151a' : '#e5eaf1');
   ctx.fillRect(0, 0, size, size);
 
   const threadStep = 4;
@@ -67,8 +68,8 @@ export function generateInkNoiseTile() {
   return canvas.toDataURL('image/png');
 }
 
-export function applyFabricTextures(theme = 'light') {
-  const fabricDataUrl = generateFabricTile(theme);
+export function applyFabricTextures(theme = 'light', baseColor = null) {
+  const fabricDataUrl = generateFabricTile(theme, baseColor);
   const inkDataUrl = generateInkNoiseTile();
 
   document.documentElement.style.setProperty('--fabric-tile', `url("${fabricDataUrl}")`);

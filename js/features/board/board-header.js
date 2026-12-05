@@ -5,9 +5,8 @@ import { store } from '../../core/store.js';
 import { projectRepo } from '../../data/repositories/project-repo.js';
 import { exportProjectAsBlob } from '../../data/export-import.js';
 import { showToast } from '../../ui/toast.js';
-import { openDropdown } from '../../ui/dropdown.js';
-import { ACCENT_PALETTES, setAccent } from '../theme/accent-manager.js';
 import { toggleTheme } from '../theme/theme-manager.js';
+import { openThemeModal } from '../theme/theme-modal.js';
 import { openWhiteboardModal } from '../whiteboard/whiteboard-modal.js';
 import { openShortcutsModal } from '../shortcuts/shortcuts-modal.js';
 import { openArchiveModal } from '../archive/archive-modal.js';
@@ -83,17 +82,9 @@ export function createBoardHeader(project, onSearchToggle) {
 
   const accentBtn = el('button', {
     class: 'btn-icon',
-    title: 'Accent Palette',
-    'aria-label': 'Change accent color',
-    onClick: (e) => {
-      openDropdown({
-        anchorEl: e.currentTarget,
-        items: ACCENT_PALETTES.map((p) => ({
-          label: p.name,
-          onClick: () => setAccent(p.id)
-        }))
-      });
-    }
+    title: 'Background & Theme',
+    'aria-label': 'Choose background and theme',
+    onClick: () => openThemeModal()
   }, [createIcon('palette')]);
 
   const exportBtn = el('button', {

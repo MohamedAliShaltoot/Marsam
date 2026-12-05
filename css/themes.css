@@ -1,11 +1,14 @@
 :root, [data-theme="light"] {
   --theme-mode: light;
-  --bg-canvas: #e8e6e1;
-  --bg-canvas-subtle: #dedbd4;
-  --bg-surface: #fbfaf8;
+  --bg-canvas: #e5eaf1;
+  --bg-canvas-subtle: #dbe2ec;
+  --bg-surface: #ffffff;
+  --bg-card: #ffffff;
   --bg-surface-raised: #ffffff;
-  --bg-surface-sunken: #edebe7;
+  --bg-surface-sunken: #f1f5f9;
+  --bg-list: #f1f5f9;
   --bg-backdrop: rgba(28, 27, 25, 0.45);
+  --scrollbar-track: rgba(15, 23, 42, 0.06);
 
   --text-primary: #1d1c1a;
   --text-secondary: #575550;
@@ -30,12 +33,15 @@
 
 [data-theme="dark"] {
   --theme-mode: dark;
-  --bg-canvas: #161719;
-  --bg-canvas-subtle: #121315;
-  --bg-surface: #202226;
+  --bg-canvas: #13151a;
+  --bg-canvas-subtle: #0f1115;
+  --bg-surface: #20232b;
+  --bg-card: #242730;
   --bg-surface-raised: #282a30;
-  --bg-surface-sunken: #1a1b1e;
+  --bg-surface-sunken: #1a1d24;
+  --bg-list: #1a1d24;
   --bg-backdrop: rgba(6, 7, 8, 0.7);
+  --scrollbar-track: rgba(255, 255, 255, 0.08);
 
   --text-primary: #f0f1f4;
   --text-secondary: #a3a6af;
