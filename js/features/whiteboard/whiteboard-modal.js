@@ -5,224 +5,237 @@ import { CanvasRenderer } from './canvas-renderer.js';
 import { eventBus } from '../../core/event-bus.js';
 import { drawingRepo } from '../../data/repositories/drawing-repo.js';
 import { generateId } from '../../core/id.js';
-import { CURATED_SWATCHES } from '../../ui/color-picker.js';
 import { showToast } from '../../ui/toast.js';
-import { openConfirmDialog } from '../../ui/confirm-dialog.js';
+import { createWhiteboardPagesBar } from './whiteboard-pages.js';
+import { createWhiteboardControls } from './whiteboard-controls.js';
+
+function createPageRecord(projectId, name, order, background = { color: '#ffffff', pattern: 'grid', gap: 24 }) {
+  const now = Date.now();
+  return { id: generateId(), projectId, name, order, createdAt: now, background: { ...background }, strokes: [], width: 1200, height: 800, updatedAt: now };
+}
 
 export async function openWhiteboardModal(projectId, drawingId = null) {
-  let currentDrawing = drawingId ? await drawingRepo.getById(drawingId) : null;
-  if (!currentDrawing) {
-    const existing = await drawingRepo.getByProject(projectId);
-    currentDrawing = existing[0] || {
-      id: generateId(),
-      projectId,
-      name: 'Brainstorm Sketch 1',
-      background: { color: '#ffffff', pattern: 'grid', gap: 24 },
-      strokes: [],
-      width: 1200,
-      height: 800,
-      updatedAt: Date.now()
-    };
+  const existing = await drawingRepo.getByProject(projectId);
+  const pages = [...existing].sort((a, b) => (a.order ?? a.createdAt ?? 0) - (b.order ?? b.createdAt ?? 0));
+
+  if (pages.length === 0) {
+    const initial = createPageRecord(projectId, 'Page 1', 1000);
+    await drawingRepo.save(initial);
+    pages.push(initial);
   }
+
+  let currentDrawing = (drawingId && pages.find((p) => p.id === drawingId)) || pages[0];
+  const viewStates = new Map();
 
   const canvas = el('canvas', { class: 'whiteboard-canvas' });
   const viewport = el('div', { class: 'whiteboard-viewport' }, [canvas]);
-  const workspace = el('div', { class: 'whiteboard-workspace' }, [viewport]);
+  const workspace = el('div', { class: 'whiteboard-workspace' });
 
   let renderer = null;
+  let switchTimer = null;
+  let spacePanHeld = false;
+  let isPanningDrag = false;
+  let lastClientX = 0;
+  let lastClientY = 0;
 
-  const tools = [
-    { id: 'pen', icon: 'pen', title: 'Pen' },
-    { id: 'highlighter', icon: 'edit', title: 'Highlighter' },
-    { id: 'eraser', icon: 'eraser', title: 'Eraser' },
-    { id: 'line', icon: 'line', title: 'Line' },
-    { id: 'rect', icon: 'rect', title: 'Rectangle' },
-    { id: 'circle', icon: 'circle', title: 'Ellipse' },
-    { id: 'arrow', icon: 'arrow-right', title: 'Arrow' }
-  ];
+  const modalTitleText = el('span', {}, currentDrawing.name);
+  const modalTitleEl = el('span', { class: 'row-gap-sm' }, [createIcon('draw'), modalTitleText]);
 
-  const toolButtons = tools.map((t) => {
-    return el('button', {
-      class: `wb-tool-btn ${t.id === 'pen' ? 'is-active' : ''}`,
-      title: t.title,
-      onClick: (e) => {
-        topToolbar.querySelectorAll('.wb-tool-btn').forEach((b) => b.classList.remove('is-active'));
-        e.currentTarget.classList.add('is-active');
-        if (renderer) renderer.currentTool = t.id === 'circle' ? 'ellipse' : t.id;
-      }
-    }, [createIcon(t.icon)]);
+  const controls = createWhiteboardControls({
+    getRenderer: () => renderer,
+    getCurrentDrawing: () => currentDrawing,
+    onModeChange: (mode) => {
+      viewport.classList.toggle('is-panning', mode === 'pan' || spacePanHeld);
+    }
   });
 
-  const undoBtn = el('button', {
-    class: 'wb-tool-btn',
-    title: 'Undo',
-    onClick: () => renderer?.undo()
-  }, [createIcon('undo')]);
+  viewport.appendChild(controls.topToolbar);
+  viewport.appendChild(controls.bottomBar);
+  viewport.appendChild(controls.zoomSidebar);
 
-  const redoBtn = el('button', {
-    class: 'wb-tool-btn',
-    title: 'Redo',
-    onClick: () => renderer?.redo()
-  }, [createIcon('redo')]);
-
-  const clearBtn = el('button', {
-    class: 'wb-tool-btn',
-    title: 'Clear Canvas',
-    onClick: () => {
-      openConfirmDialog({
-        title: 'Clear Canvas?',
-        message: 'This will erase all drawing strokes on this whiteboard.',
-        confirmText: 'Clear Canvas',
-        onConfirm: () => renderer?.clear()
-      });
-    }
-  }, [createIcon('trash')]);
-
-  const exportBtn = el('button', {
-    class: 'wb-tool-btn',
-    title: 'Export PNG',
-    onClick: () => {
-      if (!renderer) return;
-      const dataUrl = renderer.exportPNG();
-      const a = el('a', { href: dataUrl, download: `${currentDrawing.name.toLowerCase().replace(/[^a-z0-9]/g, '-')}.png` });
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      showToast('PNG image exported with background.');
-    }
-  }, [createIcon('export')]);
-
-  const topToolbar = el('div', { class: 'whiteboard-toolbar' }, [
-    ...toolButtons,
-    undoBtn,
-    redoBtn,
-    clearBtn,
-    exportBtn
-  ]);
-  workspace.appendChild(topToolbar);
-
-  const strokeSwatches = CURATED_SWATCHES.slice(0, 7).map((color) => {
-    return el('button', {
-      class: `color-swatch ${color === '#18181b' ? 'is-selected' : ''}`,
-      style: { 'background-color': color },
-      title: `Stroke color ${color}`,
-      onClick: (e) => {
-        bottomBar.querySelectorAll('.swatch-group--stroke .color-swatch').forEach((s) => s.classList.remove('is-selected'));
-        e.currentTarget.classList.add('is-selected');
-        if (renderer) renderer.currentColor = color;
-        eventBus.emit('whiteboard:color');
-      }
+  async function saveCurrentPage() {
+    if (!renderer || !currentDrawing) return;
+    currentDrawing.strokes = renderer.strokes;
+    currentDrawing.background = renderer.background;
+    viewStates.set(currentDrawing.id, {
+      undoStack: [...renderer.undoStack],
+      panX: renderer.panX,
+      panY: renderer.panY,
+      scale: renderer.scale
     });
-  });
+    await drawingRepo.save(currentDrawing);
+  }
 
-  const patternSelect = el('select', {
-    class: 'form-input',
-    style: { width: 'auto', padding: '2px 8px', 'font-size': 'var(--font-size-xs)' },
-    onChange: (e) => {
-      currentDrawing.background.pattern = e.target.value;
-      if (renderer) {
-        renderer.background.pattern = e.target.value;
-        renderer.render();
+  function loadPageIntoCanvas(targetPage) {
+    currentDrawing = targetPage;
+    modalTitleText.textContent = targetPage.name;
+    const bg = targetPage.background || { color: '#ffffff', pattern: 'grid', gap: 24 };
+    targetPage.background = bg;
+    controls.setPattern(bg.pattern);
+    const saved = viewStates.get(targetPage.id);
+    if (renderer) {
+      renderer.strokes = targetPage.strokes || [];
+      renderer.undoStack = [...(saved?.undoStack || [])];
+      renderer.panX = saved?.panX || 0;
+      renderer.panY = saved?.panY || 0;
+      renderer.scale = saved?.scale || 1.0;
+      renderer.background = bg;
+      renderer.currentTool = controls.getInteractionMode() === 'pan' ? 'pan' : controls.getActiveDrawTool();
+      controls.setZoomLabel(renderer.scale);
+      renderer.render();
+    }
+    pagesBar.render();
+  }
+
+  async function switchToPage(targetId) {
+    const target = pages.find((p) => p.id === targetId);
+    if (!target || target.id === currentDrawing.id) return;
+    await saveCurrentPage();
+    clearTimeout(switchTimer);
+    canvas.classList.add('is-switching');
+    switchTimer = setTimeout(() => {
+      loadPageIntoCanvas(target);
+      requestAnimationFrame(() => canvas.classList.remove('is-switching'));
+    }, 110);
+  }
+
+  const pagesBar = createWhiteboardPagesBar({
+    getPages: () => pages,
+    getActiveId: () => currentDrawing.id,
+    onSelectPage: switchToPage,
+    onAddPage: async () => {
+      await saveCurrentPage();
+      const maxOrder = pages.reduce((m, p) => Math.max(m, p.order ?? 0), 0);
+      const newPage = createPageRecord(projectId, `Page ${pages.length + 1}`, maxOrder + 1000, currentDrawing.background);
+      await drawingRepo.save(newPage);
+      pages.push(newPage);
+      await switchToPage(newPage.id);
+      showToast(`Added ${newPage.name}`);
+    },
+    onRenamePage: async (pageId, newName) => {
+      const page = pages.find((p) => p.id === pageId);
+      if (!page) return;
+      page.name = newName;
+      await drawingRepo.save(page);
+      if (page.id === currentDrawing.id) modalTitleText.textContent = newName;
+      pagesBar.render();
+    },
+    onDeletePage: async (pageId) => {
+      if (pages.length <= 1) return;
+      const idx = pages.findIndex((p) => p.id === pageId);
+      if (idx === -1) return;
+      const [removed] = pages.splice(idx, 1);
+      viewStates.delete(pageId);
+      await drawingRepo.delete(pageId);
+      if (currentDrawing.id === pageId) {
+        loadPageIntoCanvas(pages[Math.min(idx, pages.length - 1)]);
+      } else {
+        pagesBar.render();
       }
-    }
-  }, [
-    el('option', { value: 'grid' }, 'Grid Pattern'),
-    el('option', { value: 'dots' }, 'Dots Pattern'),
-    el('option', { value: 'lines' }, 'Lines Pattern'),
-    el('option', { value: 'none' }, 'Plain White')
-  ]);
-  patternSelect.value = currentDrawing.background.pattern || 'grid';
-
-  const sizeSlider = el('input', {
-    type: 'range',
-    min: '1',
-    max: '24',
-    value: '3',
-    class: 'size-slider',
-    title: 'Stroke Size',
-    onInput: (e) => {
-      if (renderer) renderer.currentSize = Number(e.target.value);
+      showToast(`Deleted "${removed.name}".`);
     }
   });
 
-  const bottomBar = el('div', { class: 'whiteboard-bottom-bar' }, [
-    el('div', { class: 'swatch-group swatch-group--stroke' }, strokeSwatches),
-    patternSelect,
-    sizeSlider
-  ]);
-  workspace.appendChild(bottomBar);
+  workspace.appendChild(pagesBar.el);
+  workspace.appendChild(viewport);
 
-  const zoomInBtn = el('button', {
-    class: 'wb-zoom-btn',
-    title: 'Zoom In (+)',
-    onClick: () => {
-      const s = renderer?.zoomIn() || 1;
-      zoomLabel.textContent = `${Math.round(s * 100)}%`;
-    }
-  }, '+');
+  let onMove = null;
+  let onUp = null;
+  let onKeyDown = null;
+  let onKeyUp = null;
+  let resizeObserver = null;
 
-  const zoomLabel = el('span', {
-    class: 'wb-zoom-label',
-    title: 'Reset to 100%',
-    style: { cursor: 'pointer' },
-    onClick: () => {
-      const s = renderer?.resetZoom() || 1;
-      zoomLabel.textContent = '100%';
-    }
-  }, '100%');
-
-  const zoomOutBtn = el('button', {
-    class: 'wb-zoom-btn',
-    title: 'Zoom Out (−)',
-    onClick: () => {
-      const s = renderer?.zoomOut() || 1;
-      zoomLabel.textContent = `${Math.round(s * 100)}%`;
-    }
-  }, '−');
-
-  const zoomSidebar = el('div', { class: 'whiteboard-zoom-sidebar' }, [
-    zoomInBtn, zoomLabel, zoomOutBtn
-  ]);
-  workspace.appendChild(zoomSidebar);
-
-  const modal = openModal({
-    title: el('span', { class: 'row-gap-sm' }, [createIcon('draw'), currentDrawing.name]),
+  openModal({
+    title: modalTitleEl,
     content: workspace,
     size: 'full',
     onClose: async () => {
-      if (renderer) {
-        currentDrawing.strokes = renderer.strokes;
-        currentDrawing.background = renderer.background;
-        await drawingRepo.save(currentDrawing);
-      }
+      clearTimeout(switchTimer);
+      if (onMove) window.removeEventListener('pointermove', onMove);
+      if (onUp) window.removeEventListener('pointerup', onUp);
+      if (onKeyDown) window.removeEventListener('keydown', onKeyDown);
+      if (onKeyUp) window.removeEventListener('keyup', onKeyUp);
+      if (resizeObserver) resizeObserver.disconnect();
+      await saveCurrentPage();
     }
   });
 
   requestAnimationFrame(() => {
     renderer = new CanvasRenderer(canvas);
-    renderer.strokes = currentDrawing.strokes || [];
-    renderer.background = currentDrawing.background || { color: '#ffffff', pattern: 'grid', gap: 24 };
-    renderer.render();
+    loadPageIntoCanvas(currentDrawing);
+    renderer.resize();
+
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => renderer?.resize());
+      resizeObserver.observe(viewport);
+    }
+
+    const toCanvasCoords = (e) => {
+      const rect = canvas.getBoundingClientRect();
+      const scaleX = rect.width ? renderer.width / rect.width : 1;
+      const scaleY = rect.height ? renderer.height / rect.height : 1;
+      return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
+    };
 
     canvas.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      const rect = canvas.getBoundingClientRect();
-      if (renderer) {
-        if (renderer.currentTool === 'eraser') eventBus.emit('whiteboard:eraser');
-        else eventBus.emit('whiteboard:pen');
-        renderer.startStroke(e.clientX - rect.left, e.clientY - rect.top, e.pressure);
+      if (!renderer) return;
+      const shouldPan = e.button === 1 || spacePanHeld || controls.getInteractionMode() === 'pan';
+      if (shouldPan) {
+        isPanningDrag = true;
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+        viewport.classList.add('is-panning', 'is-panning-active');
+        return;
       }
+      const { x, y } = toCanvasCoords(e);
+      if (renderer.currentTool === 'eraser') eventBus.emit('whiteboard:eraser');
+      else eventBus.emit('whiteboard:pen');
+      renderer.startStroke(x, y, e.pressure);
     });
 
-    window.addEventListener('pointermove', (e) => {
+    onMove = (e) => {
+      if (!renderer) return;
+      if (isPanningDrag) {
+        const dx = e.clientX - lastClientX;
+        const dy = e.clientY - lastClientY;
+        lastClientX = e.clientX;
+        lastClientY = e.clientY;
+        renderer.panBy(dx, dy);
+        return;
+      }
       if (!renderer.isDrawing) return;
-      const rect = canvas.getBoundingClientRect();
-      renderer.moveStroke(e.clientX - rect.left, e.clientY - rect.top, e.pressure);
-    });
+      const { x, y } = toCanvasCoords(e);
+      renderer.moveStroke(x, y, e.pressure);
+    };
 
-    window.addEventListener('pointerup', () => {
-      if (renderer.isDrawing) renderer.endStroke();
-    });
+    onUp = () => {
+      if (isPanningDrag) {
+        isPanningDrag = false;
+        viewport.classList.remove('is-panning-active');
+        viewport.classList.toggle('is-panning', controls.getInteractionMode() === 'pan' || spacePanHeld);
+      }
+      if (renderer?.isDrawing) renderer.endStroke();
+    };
+
+    onKeyDown = (e) => {
+      if (e.code === 'Space' && !e.repeat && document.activeElement?.tagName !== 'INPUT') {
+        e.preventDefault();
+        spacePanHeld = true;
+        viewport.classList.add('is-panning');
+      }
+    };
+
+    onKeyUp = (e) => {
+      if (e.code === 'Space') {
+        spacePanHeld = false;
+        viewport.classList.toggle('is-panning', controls.getInteractionMode() === 'pan');
+      }
+    };
+
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
   });
 }
-

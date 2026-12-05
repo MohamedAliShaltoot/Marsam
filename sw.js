@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marsam-v1';
+const CACHE_NAME = 'marsam-v3';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const ASSETS_TO_CACHE = [
   './assets/manifest.webmanifest',
   './css/tokens.css',
   './css/themes.css',
+  './css/bg-themes.css',
   './css/base.css',
   './css/layout.css',
   './css/fabric.css',
@@ -16,10 +17,12 @@ const ASSETS_TO_CACHE = [
   './css/components/dropdown.css',
   './css/components/filter-bar.css',
   './css/components/list.css',
+  './css/components/list-tags.css',
   './css/components/modal.css',
   './css/components/radial-menu.css',
   './css/components/toast.css',
   './css/components/whiteboard.css',
+  './css/components/whiteboard-pages.css',
   './js/main.js'
 ];
 
@@ -47,6 +50,22 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.origin) return;
+
+  const isDocument = event.request.mode === 'navigate' || url.pathname === '/' || url.pathname.endsWith('.html');
+  if (isDocument) {
+    event.respondWith(
+      fetch(event.request)
+        .then((networkResponse) => {
+          if (networkResponse && networkResponse.status === 200) {
+            const clone = networkResponse.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          }
+          return networkResponse;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(event.request).then((cached) => {

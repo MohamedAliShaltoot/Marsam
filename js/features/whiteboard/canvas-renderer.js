@@ -12,6 +12,8 @@ export class CanvasRenderer {
     this.currentColor = '#1d1c1a';
     this.currentSize = 3;
     this.scale = 1.0;
+    this.panX = 0;
+    this.panY = 0;
     this.isDrawing = false;
     this.activeStroke = null;
 
@@ -20,15 +22,17 @@ export class CanvasRenderer {
 
   resize() {
     if (!this.canvas.parentElement) return;
-    const rect = this.canvas.parentElement.getBoundingClientRect();
+    const width = this.canvas.parentElement.clientWidth;
+    const height = this.canvas.parentElement.clientHeight;
+    if (!width || !height) return;
     const dpr = window.devicePixelRatio || 1;
-    this.width = rect.width;
-    this.height = rect.height;
+    this.width = width;
+    this.height = height;
 
-    this.canvas.width = rect.width * dpr;
-    this.canvas.height = rect.height * dpr;
-    this.canvas.style.width = `${rect.width}px`;
-    this.canvas.style.height = `${rect.height}px`;
+    this.canvas.width = Math.round(width * dpr);
+    this.canvas.height = Math.round(height * dpr);
+    this.canvas.style.width = `${width}px`;
+    this.canvas.style.height = `${height}px`;
 
     this.render();
   }
@@ -38,36 +42,41 @@ export class CanvasRenderer {
     this.ctx.save();
     this.ctx.setTransform(1, 0, 0, 1, 0, 0);
     this.ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    this.ctx.translate(this.panX * dpr, this.panY * dpr);
     this.ctx.scale(dpr * this.scale, dpr * this.scale);
 
-    renderBackgroundPattern(this.ctx, this.width / this.scale, this.height / this.scale, this.background);
-
-    for (const stroke of this.strokes) {
-      this.drawStroke(stroke);
-    }
-    if (this.activeStroke) {
-      this.drawStroke(this.activeStroke);
-    }
+    renderBackgroundPattern(this.ctx, this.width / this.scale, this.height / this.scale, this.background, -this.panX / this.scale, -this.panY / this.scale);
+    for (const stroke of this.strokes) this.drawStroke(stroke);
+    if (this.activeStroke) this.drawStroke(this.activeStroke);
     this.ctx.restore();
   }
 
-  zoomIn() {
-    this.scale = Math.min(3.0, Math.round((this.scale + 0.15) * 100) / 100);
+  screenToWorld(x, y) {
+    return { x: (x - this.panX) / this.scale, y: (y - this.panY) / this.scale };
+  }
+
+  panBy(dx, dy) {
+    this.panX += dx;
+    this.panY += dy;
+    this.render();
+  }
+
+  setScale(nextScale) {
+    const clamped = Math.min(3.0, Math.max(0.4, Math.round(nextScale * 100) / 100));
+    const cx = (this.width || 0) / 2;
+    const cy = (this.height || 0) / 2;
+    const worldX = (cx - this.panX) / this.scale;
+    const worldY = (cy - this.panY) / this.scale;
+    this.scale = clamped;
+    this.panX = cx - worldX * this.scale;
+    this.panY = cy - worldY * this.scale;
     this.render();
     return this.scale;
   }
 
-  zoomOut() {
-    this.scale = Math.max(0.4, Math.round((this.scale - 0.15) * 100) / 100);
-    this.render();
-    return this.scale;
-  }
-
-  resetZoom() {
-    this.scale = 1.0;
-    this.render();
-    return this.scale;
-  }
+  zoomIn() { return this.setScale(this.scale + 0.15); }
+  zoomOut() { return this.setScale(this.scale - 0.15); }
+  resetZoom() { this.scale = 1.0; this.panX = 0; this.panY = 0; this.render(); return this.scale; }
 
   drawStroke(stroke) {
     if (!stroke || stroke.points.length === 0) return;
@@ -144,8 +153,7 @@ export class CanvasRenderer {
   }
 
   startStroke(x, y, pressure = 0.5) {
-    const sx = x / this.scale;
-    const sy = y / this.scale;
+    const { x: sx, y: sy } = this.screenToWorld(x, y);
     if (this.currentTool === 'eraser') {
       this.eraseAtPoint(sx, sy);
       return;
@@ -162,8 +170,7 @@ export class CanvasRenderer {
   }
 
   moveStroke(x, y, pressure = 0.5) {
-    const sx = x / this.scale;
-    const sy = y / this.scale;
+    const { x: sx, y: sy } = this.screenToWorld(x, y);
     if (this.currentTool === 'eraser' && this.isDrawing) {
       this.eraseAtPoint(sx, sy);
       return;

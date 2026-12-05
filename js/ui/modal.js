@@ -26,7 +26,7 @@ export function openModal({ title, content, footer, size = 'md', onClose }) {
   const bodyChildren = Array.isArray(content) ? content : [content];
   const body = el('div', { class: 'modal-body' }, bodyChildren);
 
-  const containerClasses = `modal-container modal--${size} anim-pop-in`;
+  const containerClasses = `modal-container modal--${size} ${size === 'full' ? 'anim-fade-in' : 'anim-pop-in'}`;
   const modalContainer = el('div', {
     class: containerClasses,
     role: 'dialog',
@@ -40,7 +40,7 @@ export function openModal({ title, content, footer, size = 'md', onClose }) {
   }
 
   const backdrop = el('div', {
-    class: 'modal-backdrop anim-fade-in',
+    class: `modal-backdrop ${size === 'full' ? 'modal-backdrop--full' : ''} anim-fade-in`.trim(),
     onClick: (e) => {
       if (e.target === backdrop) close();
     }
