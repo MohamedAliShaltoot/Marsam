@@ -10,6 +10,8 @@ function getOrCreateContainer() {
     if (!container) {
       container = el('div', { id: 'toast-root', class: 'toast-container' });
       document.body.appendChild(container);
+    } else {
+      container.classList.add('toast-container');
     }
   }
   return container;
@@ -17,12 +19,12 @@ function getOrCreateContainer() {
 
 export function showToast(options) {
   const opts = typeof options === 'string' ? { message: options } : options;
-  const { message, action, duration = 4500 } = opts;
+  const { message, action, type = 'info', duration = 4500 } = opts;
   const parent = getOrCreateContainer();
   eventBus.emit('ui:toast', opts);
 
   const msgEl = el('span', { class: 'toast-item__message' }, message);
-  const elements = [msgEl];
+  const elements = [el('span', { class: `toast-item__dot toast-item__dot--${type}` }), msgEl];
 
   let dismissTimer = null;
 
@@ -49,9 +51,11 @@ export function showToast(options) {
   parent.appendChild(toast);
 
   function dismiss() {
-    if (toast.parentNode) {
-      toast.parentNode.removeChild(toast);
-    }
+    if (!toast.parentNode || toast.classList.contains('is-leaving')) return;
+    toast.classList.add('is-leaving');
+    setTimeout(() => {
+      if (toast.parentNode) toast.parentNode.removeChild(toast);
+    }, 160);
   }
 
   if (duration > 0) {
